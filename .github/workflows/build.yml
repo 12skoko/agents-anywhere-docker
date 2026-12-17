@@ -1,0 +1,61 @@
+name: Build Agents Anywhere
+
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "官方 v2 发布标签，例如 v2.2.0"
+        required: true
+        default: "v2.2.0"
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: 校验版本并下载官方发布标签
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^v2\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::请输入 v2.2.0 格式的版本号"
+            exit 1
+          fi
+          git init -q source
+          git -C source fetch --depth=1 --no-tags \
+            https://github.com/anywhere-labs/Agents-Anywhere.git "refs/tags/$VERSION"
+          git -C source checkout --detach FETCH_HEAD
+          test -f source/docker/Dockerfile
+          echo "REVISION=$(git -C source rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/agents-anywhere:$VERSION" >> "$GITHUB_ENV"
+
+      - name: 使用官方 Dockerfile 构建服务端
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 \
+            --file source/docker/Dockerfile --target server \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$REVISION" \
+            --tag "$IMAGE" source
+
+      - name: 登录 GHCR 并发布镜像
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$IMAGE"
+          echo "镜像地址 $IMAGE"
+          echo "镜像地址 $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          echo "上游提交 $REVISION" >> "$GITHUB_STEP_SUMMARY"
