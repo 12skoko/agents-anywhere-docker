@@ -41,14 +41,14 @@ jobs:
         include:
           - name: control
             context: ./source/server-v3
-            file: Dockerfile
+            file: ./source/server-v3/Dockerfile
           - name: web
             context: ./source
-            file: docker/v3/web.Dockerfile
+            file: ./source/docker/v3/web.Dockerfile
             build_args: NEXT_PUBLIC_AA_CONTROL_URL=/api/control
           - name: router
             context: ./source/docker/v3
-            file: router.Dockerfile
+            file: ./source/docker/v3/router.Dockerfile
     steps:
       - name: 下载官方 v3 源码
         uses: actions/checkout@v4
